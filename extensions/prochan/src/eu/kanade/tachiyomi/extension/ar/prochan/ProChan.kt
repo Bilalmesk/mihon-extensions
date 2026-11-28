@@ -18,6 +18,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -48,8 +49,11 @@ class ProChan : HttpSource() {
 
     private val api by lazy { ProChanApi(network.client) }
 
+    private data class ImagePass(val chapterId: Long, val pass: String)
+
     private val pageCache = ConcurrentHashMap<Long, ChapterPageData>()
     private val cdnPathCache = ConcurrentHashMap<Long, String>()
+    private val imagePasses = ConcurrentHashMap<String, ImagePass>()
 
     @Volatile
     internal var lastPageError: String = ""
@@ -159,7 +163,9 @@ class ProChan : HttpSource() {
         val pages = mutableListOf<Page>()
 
         data.publicImages.forEach { url ->
-            pages.add(Page(pages.size, url, url))
+            // Raw CDN pages need a chapter-pass signature. Leave imageUrl
+            // null so getImageUrl() can resolve it when the page loads.
+            pages.add(Page(pages.size, url, if (isRawCdn(url)) null else url))
         }
         data.maps.forEach { map ->
             val url = if (slug.isNotBlank() && number.isNotBlank()) {
@@ -297,7 +303,17 @@ class ProChan : HttpSource() {
             publicImages.addAll(appImages)
         } else {
             publicImages.addAll(data.optJSONArray("images").toStringList())
-            publicImages.addAll(deferredData.optJSONArray("images").toStringList())
+        }
+        // The web reader always appends the deferred response's own images
+        // after the app-rendered ones. They are real pages (usually 1-3),
+        // not map placeholders.
+        publicImages.addAll(deferredData.optJSONArray("images").toStringList())
+        val uniquePublicImages = publicImages.distinct()
+
+        if (pass.isNotBlank()) {
+            uniquePublicImages.filter { isRawCdn(it) }.forEach { image ->
+                imagePasses[image] = ImagePass(chapterId, pass)
+            }
         }
 
         val maps = mutableListOf<MapPage>()
@@ -311,16 +327,12 @@ class ProChan : HttpSource() {
                     token = mapToken,
                     method = item.optString("method", "browser_session"),
                     cdnPath = cdnPath,
-                    pageIndex = publicImages.size + index,
+                    pageIndex = uniquePublicImages.size + index,
                 ),
             )
         }
 
-        if (maps.isEmpty() && appImages.isEmpty()) {
-            publicImages.addAll(deferredData.optJSONArray("images").toStringList())
-        }
-
-        val result = ChapterPageData(publicImages.distinct(), maps, pass)
+        val result = ChapterPageData(uniquePublicImages, maps, pass)
         pageCache[chapterId] = result
         return result
     }
@@ -580,16 +592,73 @@ class ProChan : HttpSource() {
     }
 
     override fun imageRequest(page: Page): Request {
-        // `page.url` is the internal reader URL. `page.imageUrl` may be the
-        // loopback exact-page fallback, which must not be used for downloads
-        // or normal in-reader loading.
-        val url = page.url.ifBlank { page.imageUrl.orEmpty() }
+        val raw = page.url
+        val url = when {
+            mapPageFromUrl(raw) != null -> raw
+            isRawCdn(raw) -> {
+                val image = page.imageUrl
+                if (!image.isNullOrBlank() && isUsableSignedImage(image)) {
+                    image
+                } else {
+                    signCdn(raw) ?: image?.takeIf { it.isNotBlank() } ?: raw
+                }
+            }
+            !page.imageUrl.isNullOrBlank() -> page.imageUrl!!
+            else -> raw
+        }
         return GET(url, imageHeaders)
     }
 
     override suspend fun getImageUrl(page: Page): String {
-        val map = mapPageFromUrl(page.url) ?: return page.url
-        return PageServer.pageUrl(this, map.first, map.second) ?: page.url
+        val map = mapPageFromUrl(page.url)
+        if (map != null) {
+            return PageServer.pageUrl(this, map.first, map.second) ?: page.url
+        }
+        return signCdn(page.url) ?: page.url
+    }
+
+    private fun isRawCdn(url: String): Boolean {
+        val host = runCatching { URI(url).host }.getOrNull()?.lowercase(Locale.US) ?: return false
+        return host.startsWith("cdn") &&
+            (host.endsWith(".procomic.pro") || host.endsWith(".pro-chan.com"))
+    }
+
+    private fun chapterIdFromCdnUrl(url: String): Long? {
+        val segments = runCatching {
+            URI(url).path?.trim('/')?.split('/')
+        }.getOrNull() ?: return null
+        // cdn2.procomic.pro/<seriesId>/<chapterId>/<file>.avif
+        return segments.getOrNull(1)?.toLongOrNull()
+    }
+
+    private fun passForCdn(url: String): ImagePass? {
+        imagePasses[url]?.let { return it }
+        val chapterId = chapterIdFromCdnUrl(url) ?: return null
+        val pass = pageCache[chapterId]?.pass?.takeIf { it.isNotBlank() }
+            ?: runCatching { loadChapterPages(chapterId, "", "", "").pass }.getOrNull()
+        if (pass.isNullOrBlank()) return null
+        return ImagePass(chapterId, pass).also { imagePasses[url] = it }
+    }
+
+    private fun signCdn(url: String): String? {
+        if (!isRawCdn(url)) return url
+        val info = passForCdn(url) ?: return null
+        return api.signCdnImage(info.chapterId, url, info.pass)
+    }
+
+    private fun isUsableSignedImage(url: String): Boolean {
+        if (isRawCdn(url)) return false
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase(Locale.US) ?: return false
+        if (host.endsWith(".procomic.im") && uri.path.orEmpty().contains("/api/cdn-image")) {
+            val expires = uri.query
+                ?.split('&')
+                ?.firstOrNull { it.startsWith("expires=") }
+                ?.substringAfter('=')
+                ?.toLongOrNull()
+            return expires != null && expires > System.currentTimeMillis() / 1000 + 10
+        }
+        return true
     }
 
     private fun mapPageFromUrl(url: String): Pair<Long, Int>? {

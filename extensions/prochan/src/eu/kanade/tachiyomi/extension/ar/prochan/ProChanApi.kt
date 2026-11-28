@@ -170,7 +170,10 @@ internal class ProChanApi(val plainClient: OkHttpClient) {
         val body = JSONObject().put("pass", pass).toString().toRequestBody(JSON_MEDIA_TYPE)
         val request = POST(
             "$WEB_BASE/chapter-deferred-media/$chapterId/image-pass",
-            webJsonHeaders.newBuilder().add("Content-Type", "application/json").build(),
+            webJsonHeaders.newBuilder()
+                .add("Content-Type", "application/json")
+                .add("Origin", WEB_BASE)
+                .build(),
             body,
         )
         val root = executeJson(request)
@@ -198,6 +201,54 @@ internal class ProChanApi(val plainClient: OkHttpClient) {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /**
+     * Some deferred public pages are raw CDN files. The web reader signs
+     * them with the chapter pass before loading. Returns the signed URL.
+     */
+    fun signCdnImage(chapterId: Long, url: String, pass: String): String? {
+        fun request(passValue: String): JSONObject {
+            val body = JSONObject().put("url", url).toString().toRequestBody(JSON_MEDIA_TYPE)
+            val headers = webJsonHeaders.newBuilder()
+                .add("Content-Type", "application/json")
+                .add("Origin", WEB_BASE)
+                .add("x-chapter-pass", passValue)
+                .build()
+            return executeJson(POST("$WEB_BASE/api/cdn-image/sign", headers, body))
+        }
+
+        var currentPass = pass
+        repeat(2) { attempt ->
+            try {
+                val root = request(currentPass)
+                val host = root.optString("host")
+                val token = root.optString("token")
+                val es = root.optString("es")
+                val expires = root.optLong("expires", 0L)
+                if (host.isBlank() || token.isBlank() || es.isBlank() || expires <= 0L) {
+                    return null
+                }
+                return buildString {
+                    append("https://").append(host).append("/api/cdn-image?es=")
+                    append(URLEncoder.encode(es, "UTF-8"))
+                    append("&expires=").append(expires)
+                    append("&token=").append(URLEncoder.encode(token, "UTF-8"))
+                    append("&url=").append(URLEncoder.encode(url, "UTF-8"))
+                }
+            } catch (e: ApiException) {
+                val expired = e.code == 403 && e.body.contains("chapter_pass_expired")
+                if (!expired || attempt == 1) return null
+                currentPass = try {
+                    refreshPass(chapterId, currentPass)
+                } catch (_: Throwable) {
+                    return null
+                }
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return null
     }
 
     fun fetchPiece(url: String): ByteArray {

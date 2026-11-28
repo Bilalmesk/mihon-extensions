@@ -37,6 +37,14 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
+### 1.6.15
+
+- ProChan: include the deferred response's own public images (usually the
+  pages immediately after the 3 app-rendered pages). This fixes the missing
+  page after page 3 and the shifted protected pages.
+- ProChan: sign raw CDN public images with the chapter pass, matching the
+  web reader, so those pages load instead of returning 403.
+
 ### 1.6.5
 
 - MangaCool: updated the reader proof salt after the site rotated it. Page

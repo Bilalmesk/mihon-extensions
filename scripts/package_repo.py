@@ -56,8 +56,8 @@ MODULES = [
         "name": "ProChan",
         "base_url": "https://procomic.pro",
         "source_id": 4021144253066869644,
-        "version": "1.6.14",
-        "code": 13,
+        "version": "1.6.15",
+        "code": 14,
     },
 ]
 
