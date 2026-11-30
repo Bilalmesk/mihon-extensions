@@ -1,6 +1,6 @@
 # Mihon / Tachiyomi Arabic extensions
 
-Five Arabic manga sources packaged as Mihon/Tachiyomi extensions:
+Six Arabic manga sources packaged as Mihon/Tachiyomi extensions. HentaiLek is an adult (18+) source.
 
 | Source | Website | Package |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Five Arabic manga sources packaged as Mihon/Tachiyomi extensions:
 | MangaArabia | https://mangarabi.com (merged) | `eu.kanade.tachiyomi.extension.ar.mangarabia` |
 | MangaCool | https://mangacool.net | `eu.kanade.tachiyomi.extension.ar.mangacool` |
 | ProChan | https://procomic.net | `eu.kanade.tachiyomi.extension.ar.prochan` |
+| HentaiLek (18+) | https://hentailek.com (manhatic.com redirects) | `eu.kanade.tachiyomi.extension.ar.hentailek` |
 
 All sources use extension API `1.6` (Mihon 0.19+/Tachiyomi 1.6 style suspend API).
 
@@ -36,6 +37,12 @@ Direct APKs are in the `repo` branch under `apk/`.
 > same site.
 
 ## Changelog
+
+### HentaiLek 1.6.1
+
+- Added HentaiLek (`hentailek.com`; `manhatic.com` redirects here). Adult
+  source, marked NSFW. Supports library browsing, search, chapters, and
+  direct WebP pages.
 
 ### 1.6.16
 

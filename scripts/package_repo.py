@@ -59,6 +59,16 @@ MODULES = [
         "version": "1.6.16",
         "code": 15,
     },
+    {
+        "module": "hentailek",
+        "pkg": "eu.kanade.tachiyomi.extension.ar.hentailek",
+        "name": "HentaiLek",
+        "base_url": "https://hentailek.com",
+        "source_id": 8766513845413419729,
+        "version": "1.6.1",
+        "code": 1,
+        "nsfw": 1,
+    },
 ]
 
 
@@ -166,7 +176,7 @@ def main() -> int:
                 "lang": "ar",
                 "code": module["code"],
                 "version": module["version"],
-                "nsfw": 0,
+                "nsfw": module.get("nsfw", 0),
                 "sources": [
                     {
                         "id": module["source_id"],
