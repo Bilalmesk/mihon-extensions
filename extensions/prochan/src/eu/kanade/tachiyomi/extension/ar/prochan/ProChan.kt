@@ -111,7 +111,7 @@ class ProChan : HttpSource() {
                 SManga.create().apply {
                     url = "/$id/$slug"
                     title = item.optString("mangaTitle").ifBlank { slug }
-                    thumbnail_url = fixImageUrl(item.optString("coverImage"))
+                    thumbnail_url = coverUrl(item)
                     initialized = false
                 },
             )
@@ -353,12 +353,7 @@ class ProChan : HttpSource() {
                 SManga.create().apply {
                     url = "/$id/$slug"
                     title = item.optString("title").ifBlank { slug }
-                    thumbnail_url = fixImageUrl(
-                        item.optJSONObject("coverImageApp")?.optString("mobile")
-                            .orEmpty()
-                            .ifBlank { item.optJSONObject("metadata")?.optString("appCoverImage").orEmpty() }
-                            .ifBlank { item.optString("coverImage") },
-                    )
+                    thumbnail_url = coverUrl(item)
                     genre = parseGenres(item)
                     description = item.optString("description")
                     status = parseStatus(item.optString("progress"))
@@ -393,13 +388,7 @@ class ProChan : HttpSource() {
         return SManga.create().apply {
             url = manga.url
             title = detail.optString("title").ifBlank { manga.title }
-            thumbnail_url = fixImageUrl(
-                detail.optJSONObject("coverImageApp")?.optString("mobile")
-                    .orEmpty()
-                    .ifBlank { metadata.optString("appCoverImage") }
-                    .ifBlank { detail.optString("coverImage") }
-                    .ifBlank { manga.thumbnail_url.orEmpty() },
-            )
+            thumbnail_url = coverUrl(detail).ifBlank { manga.thumbnail_url.orEmpty() }
             author = metadata.optString("author").takeUnless { it.equals("unknown", true) }.orEmpty()
             artist = metadata.optString("artist").takeUnless { it.equals("unknown", true) }.orEmpty()
             description = detail.optString("description")
@@ -513,6 +502,16 @@ class ProChan : HttpSource() {
         return value.equals("manga", true) ||
             value.equals("manhwa", true) ||
             value.equals("manhua", true)
+    }
+
+    private fun coverUrl(item: JSONObject): String {
+        val appCover = item.optJSONObject("coverImageApp")
+        val metadata = item.optJSONObject("metadata")
+        val url = appCover?.optString("mobile").orEmpty()
+            .ifBlank { appCover?.optString("desktop").orEmpty() }
+            .ifBlank { metadata?.optString("appCoverImage").orEmpty() }
+            .ifBlank { item.optString("coverImage") }
+        return fixImageUrl(url)
     }
 
     private fun fixImageUrl(url: String): String {

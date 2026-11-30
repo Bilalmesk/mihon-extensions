@@ -37,6 +37,13 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
+### 1.6.16
+
+- ProChan: use the desktop app cover when the mobile cover is empty. Some
+  series/manhwa only expose the desktop URL, so their icons returned 403 and
+  never loaded. Existing library entries need one metadata refresh to pick up
+  the new cover URL.
+
 ### 1.6.15
 
 - ProChan: include the deferred response's own public images (usually the
