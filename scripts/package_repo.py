@@ -29,8 +29,8 @@ MODULES = [
         "name": "MangaArabi",
         "base_url": "https://mangarabi.com",
         "source_id": 5119676554409942197,
-        "version": "1.6.5",
-        "code": 5,
+        "version": "1.6.6",
+        "code": 6,
     },
     {
         "module": "mangarabia",
@@ -38,8 +38,8 @@ MODULES = [
         "name": "MangaArabia",
         "base_url": "https://mangarabi.com",
         "source_id": 8283840404796410502,
-        "version": "1.6.5",
-        "code": 5,
+        "version": "1.6.6",
+        "code": 6,
     },
     {
         "module": "mangacool",

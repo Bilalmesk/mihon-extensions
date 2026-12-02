@@ -352,6 +352,8 @@ class MangaArabi : HttpSource() {
 
                 val number = item.optString("number")
                 val title = item.optString("title")
+                    .takeUnless { it.equals("null", ignoreCase = true) }
+                    .orEmpty()
                 val name = if (title.isNotBlank() && !title.equals("Chapter $number", ignoreCase = true)) {
                     "الفصل $number - $title"
                 } else {

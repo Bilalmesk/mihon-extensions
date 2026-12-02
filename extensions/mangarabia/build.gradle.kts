@@ -1,4 +1,4 @@
-﻿import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -13,8 +13,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.extension.ar.mangarabia"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.6.5"
+        versionCode = 6
+        versionName = "1.6.6"
     }
 
     buildTypes {

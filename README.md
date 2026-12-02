@@ -49,6 +49,11 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
+### MangaArabi 1.6.6 / MangaArabia 1.6.6
+
+- Fixed chapter names ending in `- null` when the backend returns a JSON
+  `null` title. Affected chapters now show just `الفصل <number>`.
+
 ### Azora 1.6.1, MangaSwat 1.6.1, Team X 1.6.1
 
 - Added Azora (`azorafly.com`), MangaSwat (`meshmanga.com`), and Team X
@@ -270,6 +275,16 @@ signed with the same key, otherwise Mihon will treat the extension as untrusted.
   details, and reader images.
 - Team X scrapes the site and loads its filter options from the `/series`
   page the first time the filter sheet is opened.
+
+## Known issues
+
+- **UniManga:** browsing, search, and details work, but chapter pages are
+  behind a Cloudflare challenge (`Cf-Mitigated: challenge`). Reading and
+  downloading chapters currently fail until the source gains a WebView
+  cookie/Turnstile fallback.
+- **MangaCool:** browsing, search, and details work, but the reader now
+  requires a Turnstile plus proof-of-work gate. The old static proof salt is
+  rejected with HTTP 403, so chapter pages and downloads currently fail.
 - ProChan's API requires Android-app request signatures. The source
   registers a per-process device key automatically and signs its API calls.
   Reader pages are AVIF; they are decoded and composited (Android 12+ for
