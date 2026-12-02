@@ -1,6 +1,6 @@
 # Mihon / Tachiyomi Arabic extensions
 
-Six Arabic manga sources packaged as Mihon/Tachiyomi extensions. HentaiLek is an adult (18+) source.
+Eight Arabic manga sources packaged as Mihon/Tachiyomi extensions.
 
 | Source | Website | Package |
 | --- | --- | --- |
@@ -9,7 +9,9 @@ Six Arabic manga sources packaged as Mihon/Tachiyomi extensions. HentaiLek is an
 | MangaArabia | https://mangarabi.com (merged) | `eu.kanade.tachiyomi.extension.ar.mangarabia` |
 | MangaCool | https://mangacool.net | `eu.kanade.tachiyomi.extension.ar.mangacool` |
 | ProChan | https://procomic.net | `eu.kanade.tachiyomi.extension.ar.prochan` |
-| HentaiLek (18+) | https://hentailek.com (manhatic.com redirects) | `eu.kanade.tachiyomi.extension.ar.hentailek` |
+| Azora | https://azorafly.com | `eu.kanade.tachiyomi.extension.ar.azora` |
+| MangaSwat | https://meshmanga.com | `eu.kanade.tachiyomi.extension.ar.mangaswat` |
+| Team X | https://olympustaff.com | `eu.kanade.tachiyomi.extension.ar.teamx` |
 
 All sources use extension API `1.6` (Mihon 0.19+/Tachiyomi 1.6 style suspend API).
 
@@ -22,9 +24,18 @@ All sources use extension API `1.6` (Mihon 0.19+/Tachiyomi 1.6 style suspend API
    https://raw.githubusercontent.com/Bilalmesk/mihon-extensions/repo/index.min.json
    ```
 
-3. Open **Browse → Extensions**, refresh, and install the five sources.
+3. Open **Browse → Extensions**, refresh, and install the sources you want.
 
 Direct APKs are in the `repo` branch under `apk/`.
+
+> **Replacing official Keiyoushi builds:** Azora, MangaSwat, and Team X use
+> the same source ids as the official builds, but they are signed with this
+> repository's key. Android will not update an official build in place:
+> uninstall the official extension first. Library entries and reading
+> progress are kept and relink to the new source.
+
+> **HentaiLek removed:** the 18+ HentaiLek source is no longer built, indexed,
+> or shipped by this repository. The source remains in git history only.
 
 > **Signing key:** 1.6.4 is signed with the original key. If you installed
 > 1.6.3, uninstall it first because it used a temporary key. Users on 1.6.2 or
@@ -38,11 +49,21 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
-### HentaiLek 1.6.1
+### Azora 1.6.1, MangaSwat 1.6.1, Team X 1.6.1
 
-- Added HentaiLek (`hentailek.com`; `manhatic.com` redirects here). Adult
-  source, marked NSFW. Supports library browsing, search, chapters, and
-  direct WebP pages.
+- Added Azora (`azorafly.com`), MangaSwat (`meshmanga.com`), and Team X
+  (`olympustaff.com`) as Arabic sources, ported to the 1.6 suspend API.
+- Removed HentaiLek (18+) from the repository. It is no longer built,
+  indexed, or shipped. The source remains in git history only.
+- Source ids match the official Keiyoushi builds, so existing library
+  entries relink after installing these APKs.
+
+### 1.6.18
+
+- ProChan: added the full category filter. All 37 site categories are shown,
+  fetched live from the site with a complete fallback list. Each category is
+  tri-state (include / exclude / ignore) and works together with text search.
+  The feed ignores genre query parameters, so filtering scans pages lazily.
 
 ### 1.6.16
 
@@ -190,7 +211,10 @@ gradle -g /path/to/gradle-home \
   :extensions:mangarabi:assembleRelease \
   :extensions:mangarabia:assembleRelease \
   :extensions:mangacool:assembleRelease \
-  :extensions:prochan:assembleRelease
+  :extensions:prochan:assembleRelease \
+  :extensions:azora:assembleRelease \
+  :extensions:mangaswat:assembleRelease \
+  :extensions:teamx:assembleRelease
 ```
 
 Create `keystore.properties` in the project root (it is git-ignored):
@@ -240,6 +264,12 @@ signed with the same key, otherwise Mihon will treat the extension as untrusted.
   from `/titles/<slug>/chapter-rows`.
 - MangaArabi and MangaCool use their public JSON APIs for lists, search, and
   details.
+- Azora uses the Iken JSON API (`api.azorafly.com`). Its post payload can omit
+  the chapter list, so the source falls back to `/api/chapters?postId=`.
+- MangaSwat uses the site's app API (`appswat.com`) for lists, search,
+  details, and reader images.
+- Team X scrapes the site and loads its filter options from the `/series`
+  page the first time the filter sheet is opened.
 - ProChan's API requires Android-app request signatures. The source
   registers a per-process device key automatically and signs its API calls.
   Reader pages are AVIF; they are decoded and composited (Android 12+ for
