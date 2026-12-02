@@ -56,8 +56,8 @@ MODULES = [
         "name": "ProChan",
         "base_url": "https://procomic.pro",
         "source_id": 4021144253066869644,
-        "version": "1.6.16",
-        "code": 15,
+        "version": "1.6.17",
+        "code": 16,
     },
     {
         "module": "hentailek",

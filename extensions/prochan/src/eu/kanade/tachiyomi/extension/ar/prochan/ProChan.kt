@@ -288,8 +288,33 @@ class ProChan : HttpSource() {
                 if (first.code == 403) runCatching { Thread.sleep(2500) }
                 val fresh = api.refreshDeferredToken(chapterId, token)
                 if (fresh != null && fresh != token) {
-                    deferred = api.getWebDeferred(chapterId, fresh, androidSplit)
+                    try {
+                        deferred = api.getWebDeferred(chapterId, fresh, androidSplit)
+                    } catch (retry: ApiException) {
+                        lockedMessage(retry.body)?.let { throw Exception(it, retry) }
+                        deferredError = retry
+                    }
                 }
+            }
+        }
+
+        // Some chapters are gated behind Cloudflare Turnstile. The site's own
+        // reader passes the check in a WebView, so let it fetch the deferred
+        // JSON and keep using the normal map-token path.
+        if (deferred == null && deferredError?.code == 403 &&
+            deferredError.body.contains("Turnstile", true)
+        ) {
+            val chapterUrl = if (slug.isNotBlank() && number.isNotBlank()) {
+                "$baseUrl/ar/chapter/$slug-$number-$chapterId"
+            } else {
+                "$baseUrl/ar/chapter/$chapterId"
+            }
+            deferred = ReaderWebView.fetchDeferred(this, chapterUrl)
+            if (deferred == null) {
+                throw Exception(
+                    "تعذر تجاوز تحقق الموقع. افتح الفصل في WebView ثم أعد المحاولة.",
+                    deferredError,
+                )
             }
         }
 
