@@ -33,15 +33,6 @@ MODULES = [
         "code": 6,
     },
     {
-        "module": "mangarabia",
-        "pkg": "eu.kanade.tachiyomi.extension.ar.mangarabia",
-        "name": "MangaArabia",
-        "base_url": "https://mangarabi.com",
-        "source_id": 8283840404796410502,
-        "version": "1.6.6",
-        "code": 6,
-    },
-    {
         "module": "mangacool",
         "pkg": "eu.kanade.tachiyomi.extension.ar.mangacool",
         "name": "MangaCool",

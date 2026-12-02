@@ -1,12 +1,11 @@
 # Mihon / Tachiyomi Arabic extensions
 
-Eight Arabic manga sources packaged as Mihon/Tachiyomi extensions.
+Seven Arabic manga sources packaged as Mihon/Tachiyomi extensions.
 
 | Source | Website | Package |
 | --- | --- | --- |
 | UniManga | https://unimanga.net | `eu.kanade.tachiyomi.extension.ar.unimanga` |
 | MangaArabi | https://mangarabi.com | `eu.kanade.tachiyomi.extension.ar.mangarabi` |
-| MangaArabia | https://mangarabi.com (merged) | `eu.kanade.tachiyomi.extension.ar.mangarabia` |
 | MangaCool | https://mangacool.net | `eu.kanade.tachiyomi.extension.ar.mangacool` |
 | ProChan | https://procomic.net | `eu.kanade.tachiyomi.extension.ar.prochan` |
 | Azora | https://azorafly.com | `eu.kanade.tachiyomi.extension.ar.azora` |
@@ -49,10 +48,14 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
-### MangaArabi 1.6.6 / MangaArabia 1.6.6
+### MangaArabi 1.6.6
 
 - Fixed chapter names ending in `- null` when the backend returns a JSON
   `null` title. Affected chapters now show just `الفصل <number>`.
+- Removed **MangaArabia** as a duplicate. Both sources used the same
+  `api.mangarabi.com` backend, so `MangaArabi` is now the only source for the
+  site. Migrate any MangaArabia library entries to MangaArabi before
+  uninstalling it.
 
 ### Azora 1.6.1, MangaSwat 1.6.1, Team X 1.6.1
 
