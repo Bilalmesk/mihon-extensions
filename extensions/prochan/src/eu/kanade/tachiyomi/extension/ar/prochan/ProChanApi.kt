@@ -117,6 +117,23 @@ internal class ProChanApi(val plainClient: OkHttpClient) {
         return executeJson(request)
     }
 
+    fun getWebCategories(): List<GenreDto> {
+        val request = GET("$WEB_BASE/api/categories/series/genres", webJsonHeaders)
+        plainClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return emptyList()
+            val array = JSONArray(response.body.string())
+            val result = mutableListOf<GenreDto>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val en = item.optString("en").trim()
+                if (en.isBlank()) continue
+                val ar = item.optString("ar").trim().ifBlank { en }
+                result.add(GenreDto(en, ar))
+            }
+            return result
+        }
+    }
+
     fun refreshDeferredToken(chapterId: Long, token: String): String? {
         return try {
             val body = JSONObject().put("token", token).toString().toRequestBody(JSON_MEDIA_TYPE)

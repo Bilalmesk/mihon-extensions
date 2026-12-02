@@ -51,9 +51,25 @@ class ProChan : HttpSource() {
 
     private data class ImagePass(val chapterId: Long, val pass: String)
 
+    private data class FilterSession(
+        val key: String,
+        val query: String,
+        val included: List<String>,
+        val excluded: List<String>,
+        val pending: MutableList<SManga> = mutableListOf(),
+        var nextPage: Int = 1,
+        var totalPages: Int = Int.MAX_VALUE,
+    )
+
     private val pageCache = ConcurrentHashMap<Long, ChapterPageData>()
     private val cdnPathCache = ConcurrentHashMap<Long, String>()
     private val imagePasses = ConcurrentHashMap<String, ImagePass>()
+
+    @Volatile
+    private var cachedGenres: List<GenreDto>? = null
+
+    @Volatile
+    private var filterSession: FilterSession? = null
 
     @Volatile
     internal var lastPageError: String = ""
@@ -85,7 +101,14 @@ class ProChan : HttpSource() {
             .build()
     }
 
-    override fun getFilterList(): FilterList = FilterList()
+    override fun getFilterList(): FilterList {
+        val genres = cachedGenres ?: runCatching { api.getWebCategories() }
+            .getOrNull()
+            .orEmpty()
+            .ifEmpty { FALLBACK_GENRES }
+            .also { cachedGenres = it }
+        return FilterList(GenreFilter(genres))
+    }
 
     override suspend fun getPopularManga(page: Int): MangasPage {
         val root = api.getJson("/api/android/feed/all-series?page=$page&limit=50&sort=popular")
@@ -123,12 +146,91 @@ class ProChan : HttpSource() {
     }
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+        val genreFilter = filters.filterIsInstance<GenreFilter>().firstOrNull()
+        val included = genreFilter?.included.orEmpty()
+        val excluded = genreFilter?.excluded.orEmpty()
+        if (included.isNotEmpty() || excluded.isNotEmpty()) {
+            return filteredManga(page, query, included, excluded)
+        }
         if (query.isBlank()) return getPopularManga(page)
         val encoded = URLEncoder.encode(query, "UTF-8")
         val root = api.getJson(
             "/api/android/feed/all-series?page=$page&limit=50&sort=popular&search=$encoded",
         )
         return parseMangaList(root, page)
+    }
+
+    /**
+     * The feed ignores genre query parameters, so categories are applied to
+     * each page locally. Empty API pages are skipped so a sparse category
+     * still produces results.
+     */
+    private fun filteredManga(
+        page: Int,
+        query: String,
+        included: List<String>,
+        excluded: List<String>,
+    ): MangasPage {
+        val key = "$query|${included.sorted().joinToString(",")}|" +
+            excluded.sorted().joinToString(",")
+        val existing = filterSession
+        val session = if (page <= 1 || existing == null || existing.key != key) {
+            FilterSession(key, query, included, excluded).also { filterSession = it }
+        } else {
+            existing
+        }
+
+        while (session.pending.size < 50 && session.nextPage <= session.totalPages) {
+            val apiPage = session.nextPage
+            val root = api.getJson(
+                buildString {
+                    append("/api/android/feed/all-series?page=").append(apiPage)
+                    append("&limit=50&sort=popular")
+                    if (query.isNotBlank()) {
+                        append("&search=").append(URLEncoder.encode(query, "UTF-8"))
+                    }
+                },
+            )
+            val data = root.optJSONArray("data") ?: JSONArray()
+            val meta = root.optJSONObject("meta")
+            val total = meta?.optInt("total", 0) ?: 0
+            val limit = meta?.optInt("limit", 50) ?: 50
+            if (total > 0 && limit > 0) {
+                session.totalPages = (total + limit - 1) / limit
+            } else if (data.length() < limit) {
+                session.totalPages = apiPage
+            }
+
+            for (index in 0 until data.length()) {
+                val item = data.optJSONObject(index) ?: continue
+                if (!isVisualType(item.optString("type"))) continue
+                if (!hasSelectedGenres(item, included, excluded)) continue
+                toSManga(item)?.let { session.pending.add(it) }
+            }
+
+            session.nextPage = apiPage + 1
+            if (data.length() == 0) break
+        }
+
+        val items = session.pending.take(50)
+        session.pending.subList(0, items.size).clear()
+        val hasNext = session.pending.isNotEmpty() || session.nextPage <= session.totalPages
+        return MangasPage(items, hasNext)
+    }
+
+    private fun hasSelectedGenres(
+        item: JSONObject,
+        included: List<String>,
+        excluded: List<String>,
+    ): Boolean {
+        if (included.isEmpty() && excluded.isEmpty()) return true
+        val genres = item.optJSONObject("metadata")
+            ?.optJSONArray("genres")
+            .toStringList()
+            .map { it.lowercase(Locale.US) }
+            .toSet()
+        if (excluded.any { it.lowercase(Locale.US) in genres }) return false
+        return included.isEmpty() || included.any { it.lowercase(Locale.US) in genres }
     }
 
     override suspend fun getMangaUpdate(
@@ -369,22 +471,7 @@ class ProChan : HttpSource() {
         for (index in 0 until data.length()) {
             val item = data.optJSONObject(index) ?: continue
             if (!isVisualType(item.optString("type"))) continue
-
-            val id = item.optLong("id", 0L)
-            val slug = item.optString("slug")
-            if (id <= 0L || slug.isBlank()) continue
-
-            mangas.add(
-                SManga.create().apply {
-                    url = "/$id/$slug"
-                    title = item.optString("title").ifBlank { slug }
-                    thumbnail_url = coverUrl(item)
-                    genre = parseGenres(item)
-                    description = item.optString("description")
-                    status = parseStatus(item.optString("progress"))
-                    initialized = false
-                },
-            )
+            mangas.add(toSManga(item) ?: continue)
         }
 
         val meta = root.optJSONObject("meta")
@@ -392,6 +479,21 @@ class ProChan : HttpSource() {
         val hasNext = if (totalPages > 0) page < totalPages else data.length() >= 50
 
         return MangasPage(mangas, hasNext)
+    }
+
+    private fun toSManga(item: JSONObject): SManga? {
+        val id = item.optLong("id", 0L)
+        val slug = item.optString("slug")
+        if (id <= 0L || slug.isBlank()) return null
+        return SManga.create().apply {
+            url = "/$id/$slug"
+            title = item.optString("title").ifBlank { slug }
+            thumbnail_url = coverUrl(item)
+            genre = parseGenres(item)
+            description = item.optString("description")
+            status = parseStatus(item.optString("progress"))
+            initialized = false
+        }
     }
 
     private fun parseDetails(detail: JSONObject, manga: SManga): SManga {

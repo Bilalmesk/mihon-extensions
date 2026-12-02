@@ -13,8 +13,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.extension.ar.prochan"
         minSdk = 23
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.6.17"
+        versionCode = 17
+        versionName = "1.6.18"
     }
 
     buildTypes {
