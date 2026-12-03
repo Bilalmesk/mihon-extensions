@@ -48,6 +48,15 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
+### UniManga 1.6.5 / MangaCool 1.6.6
+
+- MangaCool: the reader's Turnstile + proof-of-work gate is now handled by an
+  offscreen WebView, so the site's own JavaScript loads the pages. Reading and
+  downloads work again.
+- UniManga: chapter pages are protected by an interactive Cloudflare
+  challenge. The source now fails fast with a clear message instead of
+  hanging; press **Open in WebView**, complete the check once, then **Retry**.
+
 ### MangaArabi 1.6.6
 
 - Fixed chapter names ending in `- null` when the backend returns a JSON
@@ -281,13 +290,12 @@ signed with the same key, otherwise Mihon will treat the extension as untrusted.
 
 ## Known issues
 
-- **UniManga:** browsing, search, and details work, but chapter pages are
-  behind a Cloudflare challenge (`Cf-Mitigated: challenge`). Reading and
-  downloading chapters currently fail until the source gains a WebView
-  cookie/Turnstile fallback.
-- **MangaCool:** browsing, search, and details work, but the reader now
-  requires a Turnstile plus proof-of-work gate. The old static proof salt is
-  rejected with HTTP 403, so chapter pages and downloads currently fail.
+- **UniManga:** chapter pages use an interactive Cloudflare challenge. The
+  source stops with a clear message instead of waiting; open the chapter once
+  in WebView (the **WebView** button on the manga page, or **Open in WebView**
+  on the error screen), complete the Cloudflare check, then press **Retry**.
+  The clearance cookie is kept for later chapters. Popular, search, and
+  details work normally.
 - ProChan's API requires Android-app request signatures. The source
   registers a per-process device key automatically and signs its API calls.
   Reader pages are AVIF; they are decoded and composited (Android 12+ for

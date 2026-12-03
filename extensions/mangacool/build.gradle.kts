@@ -13,8 +13,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.extension.ar.mangacool"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.6.5"
+        versionCode = 6
+        versionName = "1.6.6"
     }
 
     buildTypes {

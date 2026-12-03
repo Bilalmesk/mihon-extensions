@@ -1,8 +1,6 @@
 package eu.kanade.tachiyomi.extension.ar.mangacool
 
-import android.util.Base64
 import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -12,14 +10,18 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import okhttp3.Headers
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Locale
+
+private object MangaCoolCookies {
+    @Volatile var siteCookie: String? = null
+    @Volatile var imageCookie: String? = null
+}
 
 class MangaCool : HttpSource() {
 
@@ -31,9 +33,23 @@ class MangaCool : HttpSource() {
     private val apiUrl = "https://api.mangacool.net/api"
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-    // Client-side proof salt used by the reader before requesting page images.
-    // Rotated by the site on 2026-11-28.
-    private val proofSalt = "7799dea0f3e708c8440f3b3a601d356401f16be1ee470f8e"
+    override val client: OkHttpClient by lazy {
+        network.client.newBuilder()
+            .addInterceptor { chain ->
+                val cookie = MangaCoolCookies.siteCookie
+                val request = if (cookie.isNullOrBlank() || chain.request().header("Cookie") != null) {
+                    chain.request()
+                } else {
+                    chain.request().newBuilder().header("Cookie", cookie).build()
+                }
+                chain.proceed(request)
+            }
+            .build()
+    }
+
+    override fun headersBuilder(): Headers.Builder = super.headersBuilder()
+        .set("User-Agent", USER_AGENT)
+        .set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 
     private val apiHeaders: Headers by lazy {
         headers.newBuilder()
@@ -82,52 +98,43 @@ class MangaCool : HttpSource() {
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val readerHtml = get(baseUrl + chapter.url, headers.newBuilder()
-            .add("Referer", "$baseUrl/")
-            .build())
+        val pageUrl = baseUrl + chapter.url
 
-        val token = Regex("&quot;unlockToken&quot;:\\[0,&quot;([^&]+)&quot;\\]")
-            .find(readerHtml)?.groupValues?.get(1)
-            ?: throw Exception("Could not find reader token")
+        // The reader now uses a Turnstile + proof-of-work gate. Let the site's
+        // own JavaScript solve it in a WebView, then collect the loaded images.
+        val result = ChallengeWebView.loadPages(
+            chapterUrl = pageUrl,
+            imageSelector = "div.manga-page img",
+            userAgent = USER_AGENT,
+            minImages = 2,
+            minElapsedMs = 15_000L,
+            stablePollsRequired = 8,
+            maxWaitMs = 45_000L,
+        ) ?: throw Exception(
+            "تعذر تجاوز بوابة القارئ. افتح الفصل في WebView مرة واحدة ثم أعد المحاولة.",
+        )
 
-        val chapterId = Regex("&quot;chapterId&quot;:\\[0,(\\d+)\\]")
-            .find(readerHtml)?.groupValues?.get(1)?.toLongOrNull()
-            ?: Regex("data-chapter-id=\"(\\d+)\"").find(readerHtml)?.groupValues?.get(1)?.toLongOrNull()
-            ?: decodeChapterId(token)
-            ?: throw Exception("Could not find chapter id")
+        MangaCoolCookies.siteCookie = result.cookie
+        MangaCoolCookies.imageCookie = result.imageCookie
 
-        val parts = chapter.url.removePrefix("/reader/").split("/", limit = 2)
-        val slug = parts[0]
-        val number = parts.getOrNull(1).orEmpty()
-
-        val payload = JSONObject().apply {
-            put("chapterId", chapterId)
-            put("mangaSlug", slug)
-            put("chapterNumber", number)
-            put("token", token)
-            put("proof", sha256("$proofSalt|$token|$chapterId"))
-        }
-
-        val requestBody = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        val responseBody = client.newCall(POST("$apiUrl/reader/pages", apiHeaders, requestBody)).await().use {
-            if (!it.isSuccessful) throw Exception("HTTP ${it.code} while loading pages")
-            it.body.string()
-        }
-
-        val root = JSONObject(responseBody)
-        if (!root.optBoolean("success")) {
-            throw Exception("Reader rejected the page request")
-        }
-
-        val data = root.optJSONArray("data") ?: JSONArray()
-        return (0 until data.length()).mapNotNull { index ->
-            val url = data.optString(index)
-            if (url.isBlank()) null else Page(index, "", url)
+        return result.images.distinct().mapIndexed { index, url ->
+            Page(index, imageUrl = url)
         }
     }
 
     override fun getMangaUrl(manga: SManga): String = baseUrl + manga.url
     override fun getChapterUrl(chapter: SChapter): String = baseUrl + chapter.url
+
+    override fun imageRequest(page: Page): Request {
+        val url = page.imageUrl ?: page.url ?: throw Exception("Missing image URL")
+        val builder = headers.newBuilder()
+            .set("Referer", "$baseUrl/")
+            .set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        MangaCoolCookies.imageCookie?.takeIf { it.isNotBlank() }?.let {
+            builder.set("Cookie", it)
+        }
+        return GET(url, builder.build())
+    }
 
     private suspend fun get(url: String, requestHeaders: Headers = headers): String {
         return client.newCall(GET(url, requestHeaders)).await().use { response ->
@@ -237,24 +244,16 @@ class MangaCool : HttpSource() {
         }
     }
 
-    private fun decodeChapterId(token: String): Long? {
-        return try {
-            val decoded = String(Base64.decode(token, Base64.NO_WRAP), Charsets.UTF_8)
-            decoded.substringBefore("|").toLongOrNull()
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun sha256(value: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-    }
-
     private fun JSONArray?.tagNames(): String {
         if (this == null) return ""
         return (0 until length()).mapNotNull { index ->
             optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
         }.joinToString(", ")
+    }
+
+    private companion object {
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; SM-A137F) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 }

@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import okhttp3.Headers
+import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.net.URLEncoder
@@ -22,6 +23,10 @@ class UniManga : HttpSource() {
     override val baseUrl = "https://unimanga.net"
     override val lang = "ar"
     override val supportsLatest = true
+
+    override fun headersBuilder(): Headers.Builder = super.headersBuilder()
+        .set("User-Agent", USER_AGENT)
+        .set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
@@ -62,13 +67,46 @@ class UniManga : HttpSource() {
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val body = get(baseUrl + chapter.url)
-        val doc = Jsoup.parse(body, baseUrl)
+        val pageUrl = baseUrl + chapter.url
 
+        val html = try {
+            client.newCall(GET(pageUrl, headers)).await().use { response ->
+                if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
+                response.body.string()
+            }
+        } catch (e: Exception) {
+            throw Exception(
+                "Cloudflare يحمي هذا الفصل. افتحه في WebView مرة واحدة (زر WebView في صفحة المانجا أو «فتح في WebView»)، أكمل التحقق، ثم أعد المحاولة.",
+                e,
+            )
+        }
+
+        val pages = parsePageUrls(html)
+        if (pages.isEmpty()) {
+            throw Exception(
+                "لم يتم العثور على صفحات. افتح الفصل في WebView مرة واحدة ثم أعد المحاولة.",
+            )
+        }
+        return pages
+    }
+
+    private fun parsePageUrls(html: String): List<Page> {
+        val doc = Jsoup.parse(html, baseUrl)
         return doc.select("div.rd-pages img[src]").mapIndexedNotNull { index, img ->
             val url = img.absUrl("src").ifBlank { img.attr("src") }
-            if (url.isBlank()) null else Page(index, "", url)
+            if (url.isBlank()) null else Page(index, imageUrl = url)
         }
+    }
+
+    override fun imageRequest(page: Page): Request {
+        val url = page.imageUrl ?: page.url ?: throw Exception("Missing image URL")
+        return GET(
+            url,
+            headers.newBuilder()
+                .set("Referer", "$baseUrl/")
+                .set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                .build(),
+        )
     }
 
     override fun getMangaUrl(manga: SManga): String = baseUrl + manga.url
@@ -178,5 +216,11 @@ class UniManga : HttpSource() {
         } catch (_: Exception) {
             0L
         }
+    }
+
+    private companion object {
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; SM-A137F) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 }
