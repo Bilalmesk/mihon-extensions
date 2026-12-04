@@ -77,6 +77,15 @@ MODULES = [
         "version": "1.6.1",
         "code": 1,
     },
+    {
+        "module": "dilar",
+        "pkg": "eu.kanade.tachiyomi.extension.ar.dilar",
+        "name": "Dilar",
+        "base_url": "https://dilar.tube",
+        "source_id": 7634600808243438399,
+        "version": "1.6.1",
+        "code": 1,
+    },
 ]
 
 

@@ -1,6 +1,6 @@
 # Mihon / Tachiyomi Arabic extensions
 
-Seven Arabic manga sources packaged as Mihon/Tachiyomi extensions.
+Eight Arabic manga sources packaged as Mihon/Tachiyomi extensions.
 
 | Source | Website | Package |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ Seven Arabic manga sources packaged as Mihon/Tachiyomi extensions.
 | Azora | https://azorafly.com | `eu.kanade.tachiyomi.extension.ar.azora` |
 | MangaSwat | https://meshmanga.com | `eu.kanade.tachiyomi.extension.ar.mangaswat` |
 | Team X | https://olympustaff.com | `eu.kanade.tachiyomi.extension.ar.teamx` |
+| Dilar | https://dilar.tube | `eu.kanade.tachiyomi.extension.ar.dilar` |
 
 All sources use extension API `1.6` (Mihon 0.19+/Tachiyomi 1.6 style suspend API).
 
@@ -27,11 +28,17 @@ All sources use extension API `1.6` (Mihon 0.19+/Tachiyomi 1.6 style suspend API
 
 Direct APKs are in the `repo` branch under `apk/`.
 
-> **Replacing official Keiyoushi builds:** Azora, MangaSwat, and Team X use
-> the same source ids as the official builds, but they are signed with this
+> **Replacing official Keiyoushi builds:** Azora, MangaSwat, Team X, and Dilar
+> use the same source ids as the official builds, but they are signed with this
 > repository's key. Android will not update an official build in place:
 > uninstall the official extension first. Library entries and reading
 > progress are kept and relink to the new source.
+
+> **Dilar:** the site only accepts Chromium for its API and reader. The
+> extension renders both in an offscreen WebView, so no manual check is
+> needed, but the first pages of a chapter can take a few seconds to appear.
+> Page URLs carry short-lived media tokens; if images fail after a chapter has
+> been open for a long time, refresh the chapter.
 
 > **HentaiLek removed:** the 18+ HentaiLek source is no longer built, indexed,
 > or shipped by this repository. The source remains in git history only.
@@ -47,6 +54,17 @@ Direct APKs are in the `repo` branch under `apk/`.
 > same site.
 
 ## Changelog
+
+### Dilar 1.6.1
+
+- Added Dilar (`dilar.tube`) as an Arabic source, using the same source id as
+  the official Keiyoushi build so existing library entries relink.
+- Browse, latest, search, filters, chapters, and reading are supported.
+- The site serves its API and reader pages only to Chromium, so both use an
+  offscreen WebView; page URLs are read from the rendered reader and loaded
+  through Mihon normally.
+- Image URLs carry short-lived media tokens. Refresh the chapter if images
+  fail after it has been open for a long time.
 
 ### UniManga 1.6.5 / MangaCool 1.6.6
 
