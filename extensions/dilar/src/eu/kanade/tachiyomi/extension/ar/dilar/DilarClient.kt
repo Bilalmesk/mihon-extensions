@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.security.KeyPair
@@ -72,7 +73,13 @@ internal class OkHttpDilarApi(
         client.newCall(request).execute().use { response ->
             val text = response.body.string()
             if (!response.isSuccessful) throw DilarApiException(response.code, text)
-            return JSONObject(text)
+            // A 2xx HTML block page is not JSON; carry the body so the client's
+            // error mapping turns it into the Arabic network message.
+            return try {
+                JSONObject(text)
+            } catch (error: JSONException) {
+                throw DilarApiException(response.code, text)
+            }
         }
     }
 
@@ -179,6 +186,8 @@ internal class DilarClient(
             }
         } catch (error: DilarApiException) {
             throw fail(error)
+        } catch (error: IOException) {
+            throw DilarException(NETWORK_ERROR, cause = error)
         }
         return openIfEnvelope(raw)
     }
@@ -311,7 +320,11 @@ internal class DilarClient(
     }
 
     private fun fetchChapterOnce(path: String, passToken: String?): JSONObject {
-        val raw = api.get(path, chapterHeaders(passToken))
+        val raw = try {
+            api.get(path, chapterHeaders(passToken))
+        } catch (error: IOException) {
+            throw DilarException(NETWORK_ERROR, cause = error)
+        }
         return openIfEnvelope(raw)
     }
 
@@ -339,6 +352,8 @@ internal class DilarClient(
         } catch (error: DilarApiException) {
             if (error.code == 403 && isGrantDisabled(error.body)) return null
             throw fail(error)
+        } catch (error: IOException) {
+            throw DilarException(NETWORK_ERROR, cause = error)
         }
         val json = openIfEnvelope(raw)
         val token = json.optString("token")
