@@ -39,6 +39,7 @@ android {
             java.srcDirs("src")
             res.srcDirs("res")
         }
+        getByName("test").java.srcDirs("test")
     }
 }
 
@@ -53,4 +54,11 @@ dependencies {
     compileOnly("com.squareup.okhttp3:okhttp:5.4.0")
     compileOnly("org.jsoup:jsoup:1.22.2")
     compileOnly("org.jspecify:jspecify:1.0.0")
+
+    testImplementation(kotlin("test-junit"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.github.keiyoushi:extensions-lib:42255ee5fa")
+    testImplementation("com.squareup.okhttp3:okhttp:5.4.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }
