@@ -58,6 +58,31 @@ class DilarParserTest {
     }
 
     @Test
+    fun `filters novels from series and search listings`() {
+        val series = JSONObject(
+            """{"currentPage":1,"totalPages":2,"series":[
+              {"id":"1","title":"Manga","cover":"a.webp","seriesType":{"title":"مانهوا"}},
+              {"id":"2","title":"رواية","cover":"b.webp","seriesType":{"title":"رواية"}},
+              {"id":"3","title":"رواية ثانية","cover":"c.webp","series_type":{"title":"رواية"}}
+            ]}""",
+        )
+        val latest = parser.parseSeriesPage(series, 1, base)
+        assertEquals(1, latest.mangas.size)
+        assertTrue(latest.mangas.none { it.title == "رواية" || it.title == "رواية ثانية" })
+
+        val search = JSONObject(
+            """{"page":1,"perPage":24,"total":3,"totalPages":1,"rows":[
+              {"id":"1","title":"Manga","cover":"a.webp","seriesType":{"title":"مانهوا"}},
+              {"id":"2","title":"رواية","cover":"b.webp","seriesType":{"title":"رواية"}},
+              {"id":"3","title":"رواية ثانية","cover":"c.webp","series_type":{"title":"رواية"}}
+            ]}""",
+        )
+        val results = parser.parseSearch(search, 1, base)
+        assertEquals(1, results.mangas.size)
+        assertTrue(results.mangas.none { it.title == "رواية" || it.title == "رواية ثانية" })
+    }
+
+    @Test
     fun `parses chapters, hides app-only releases, and sorts descending`() {
         val root = JSONObject(
             """{"chapters":[

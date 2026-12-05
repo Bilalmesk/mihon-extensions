@@ -190,6 +190,7 @@ internal class DilarParser(
         return buildList {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
+                if (isNovel(item)) continue
                 add(toSManga(item, baseUrl))
             }
         }
