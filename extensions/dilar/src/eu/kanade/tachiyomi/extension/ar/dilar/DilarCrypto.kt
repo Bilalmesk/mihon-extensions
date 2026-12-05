@@ -1,12 +1,25 @@
 package eu.kanade.tachiyomi.extension.ar.dilar
 
 import java.math.BigInteger
+import java.security.AlgorithmParameters
 import java.security.GeneralSecurityException
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
+import java.security.spec.ECPublicKeySpec
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Thrown when a crypto primitive cannot decode/authenticate its input.
@@ -139,6 +152,217 @@ internal object DilarCrypto {
         } catch (exception: GeneralSecurityException) {
             throw DilarCryptoException("HmacSHA256 failed", exception)
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // ECDH (P-256) and response envelope decryption
+    // ---------------------------------------------------------------------
+
+    private val ecParameterSpec: ECParameterSpec by lazy {
+        try {
+            val parameters = AlgorithmParameters.getInstance("EC")
+            parameters.init(ECGenParameterSpec("secp256r1"))
+            parameters.getParameterSpec(ECParameterSpec::class.java)
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("secp256r1 parameters unavailable", exception)
+        }
+    }
+
+    fun generateKeyPair(): KeyPair {
+        return try {
+            val generator = KeyPairGenerator.getInstance("EC")
+            generator.initialize(ECGenParameterSpec("secp256r1"))
+            generator.generateKeyPair()
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("EC key pair generation failed", exception)
+        }
+    }
+
+    /** 65-byte uncompressed P-256 point: `0x04 || X || Y`. */
+    fun publicKeyRaw(keyPair: KeyPair): ByteArray {
+        val publicKey = keyPair.public as? ECPublicKey
+            ?: throw DilarCryptoException("key pair does not hold an EC public key")
+        return concat(
+            byteArrayOf(0x04),
+            publicKey.w.affineX.toFixedLength(32),
+            publicKey.w.affineY.toFixedLength(32),
+        )
+    }
+
+    /**
+     * Opens a `{"v","e","epk","iv","ct","tag"}` response envelope.
+     *
+     * Scheme 17 uses ECDH -> HKDF -> XSalsa20-Poly1305; scheme 1 is the
+     * AES-256-GCM fallback. Unknown versions or malformed input raise
+     * [DilarCryptoException].
+     */
+    fun openEnvelope(envelope: JSONObject, keyPair: KeyPair): JSONObject {
+        try {
+            val version = envelope.getInt("v")
+            val flag = envelope.getInt("e")
+            val serverRaw = b64UrlDecode(envelope.getString("epk"))
+            val iv = b64UrlDecode(envelope.getString("iv"))
+            val ciphertext = b64UrlDecode(envelope.getString("ct"))
+            val tag = b64UrlDecode(envelope.getString("tag"))
+
+            val serverKey = decodePublicPoint(serverRaw)
+            val clientRaw = publicKeyRaw(keyPair)
+            val shared = deriveSharedSecret(keyPair, serverKey)
+
+            val plaintext = when (version) {
+                17 -> openScheme17(shared, clientRaw, serverRaw, iv, ciphertext, tag, flag)
+                1 -> openScheme1(shared, clientRaw, serverRaw, iv, ciphertext, tag, flag)
+                else -> throw DilarCryptoException("unsupported envelope version: $version")
+            }
+            return JSONObject(plaintext.decodeToString())
+        } catch (exception: DilarCryptoException) {
+            throw exception
+        } catch (exception: JSONException) {
+            throw DilarCryptoException("malformed envelope JSON", exception)
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("envelope decryption failed", exception)
+        }
+    }
+
+    private fun openScheme17(
+        shared: ByteArray,
+        clientRaw: ByteArray,
+        serverRaw: ByteArray,
+        iv: ByteArray,
+        ciphertext: ByteArray,
+        tag: ByteArray,
+        flag: Int,
+    ): ByteArray {
+        val label = "dilar.response.ecies.v17".toByteArray(Charsets.UTF_8)
+        val version = "17".toByteArray(Charsets.UTF_8)
+        val flagBytes = flag.toString().toByteArray(Charsets.UTF_8)
+
+        val salt = hmacSha256(
+            concat(serverRaw, clientRaw),
+            concat(u16(iv.size), iv),
+        )
+        val digest = sha256(
+            concat(
+                u16(label.size), label,
+                u16(version.size), version,
+                u16(flagBytes.size), flagBytes,
+                u16(serverRaw.size), serverRaw,
+                u16(iv.size), iv,
+            ),
+        )
+        val info = "dilar.response.ecies.v17|$flag|${b64UrlEncode(digest)}".toByteArray(Charsets.UTF_8)
+        val okm = hkdfSha256(shared, salt, info, 56)
+        return openSecretBox(
+            concat(tag, ciphertext),
+            okm.copyOfRange(32, 56),
+            okm.copyOfRange(0, 32),
+        )
+    }
+
+    private fun openScheme1(
+        shared: ByteArray,
+        clientRaw: ByteArray,
+        serverRaw: ByteArray,
+        iv: ByteArray,
+        ciphertext: ByteArray,
+        tag: ByteArray,
+        flag: Int,
+    ): ByteArray {
+        val info = "dilar.response.ecies.v1|$flag".toByteArray(Charsets.UTF_8)
+        val key = hkdfSha256(shared, concat(clientRaw, serverRaw), info, 32)
+        return openAesGcm(key, iv, concat(ciphertext, tag))
+    }
+
+    /**
+     * Opens an `assets_enc` page payload with the chapter pass/media tokens.
+     */
+    fun openAssets(assetsEnc: JSONObject, passToken: String, mediaToken: String): JSONObject {
+        try {
+            val flag = assetsEnc.getInt("e")
+            val salt = b64UrlDecode(assetsEnc.getString("s"))
+            val iv = b64UrlDecode(assetsEnc.getString("iv"))
+            val ciphertext = b64UrlDecode(assetsEnc.getString("ct"))
+            val tag = b64UrlDecode(assetsEnc.getString("tag"))
+
+            val ikm = "$passToken|$mediaToken".toByteArray(Charsets.UTF_8)
+            val info = "dilar.media.payload.v1|$flag".toByteArray(Charsets.UTF_8)
+            val key = hkdfSha256(ikm, salt, info, 32)
+            val plaintext = openAesGcm(key, iv, concat(ciphertext, tag))
+            return JSONObject(plaintext.decodeToString())
+        } catch (exception: DilarCryptoException) {
+            throw exception
+        } catch (exception: JSONException) {
+            throw DilarCryptoException("malformed assets_enc JSON", exception)
+        }
+    }
+
+    private fun decodePublicPoint(raw: ByteArray): ECPublicKey {
+        if (raw.size != 65 || raw[0] != 0x04.toByte()) {
+            throw DilarCryptoException("invalid P-256 point encoding")
+        }
+        val point = try {
+            ECPoint(
+                BigInteger(1, raw.copyOfRange(1, 33)),
+                BigInteger(1, raw.copyOfRange(33, 65)),
+            )
+        } catch (exception: IllegalArgumentException) {
+            throw DilarCryptoException("invalid P-256 public point", exception)
+        }
+        return try {
+            val generated = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, ecParameterSpec))
+            generated as? ECPublicKey
+                ?: throw DilarCryptoException("generated key is not an EC public key")
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("invalid P-256 public point", exception)
+        } catch (exception: IllegalArgumentException) {
+            throw DilarCryptoException("invalid P-256 public point", exception)
+        }
+    }
+
+    private fun deriveSharedSecret(keyPair: KeyPair, serverKey: ECPublicKey): ByteArray {
+        return try {
+            val agreement = KeyAgreement.getInstance("ECDH")
+            agreement.init(keyPair.private)
+            agreement.doPhase(serverKey, true)
+            agreement.generateSecret()
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("ECDH key agreement failed", exception)
+        }
+    }
+
+    private fun sha256(data: ByteArray): ByteArray {
+        return try {
+            MessageDigest.getInstance("SHA-256").digest(data)
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("SHA-256 failed", exception)
+        }
+    }
+
+    /** Big-endian 16-bit length prefix. */
+    private fun u16(value: Int): ByteArray =
+        byteArrayOf((value ushr 8).toByte(), value.toByte())
+
+    private fun concat(vararg parts: ByteArray): ByteArray {
+        var size = 0
+        for (part in parts) size += part.size
+        val out = ByteArray(size)
+        var offset = 0
+        for (part in parts) {
+            part.copyInto(out, offset)
+            offset += part.size
+        }
+        return out
+    }
+
+    private fun BigInteger.toFixedLength(length: Int): ByteArray {
+        val encoded = toByteArray()
+        val out = ByteArray(length)
+        when {
+            encoded.size == length -> encoded.copyInto(out)
+            encoded.size > length -> encoded.copyInto(out, 0, encoded.size - length, encoded.size)
+            else -> encoded.copyInto(out, length - encoded.size)
+        }
+        return out
     }
 
     // ---------------------------------------------------------------------
