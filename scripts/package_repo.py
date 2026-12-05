@@ -83,8 +83,8 @@ MODULES = [
         "name": "Dilar",
         "base_url": "https://dilar.tube",
         "source_id": 7634600808243438399,
-        "version": "1.6.1",
-        "code": 1,
+        "version": "1.6.2",
+        "code": 2,
     },
 ]
 

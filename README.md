@@ -36,9 +36,9 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 > **Dilar:** the site only accepts Chromium for its API and reader. The
 > extension renders both in an offscreen WebView, so no manual check is
-> needed, but the first pages of a chapter can take a few seconds to appear.
-> Page URLs carry short-lived media tokens; if images fail after a chapter has
-> been open for a long time, refresh the chapter.
+> needed. Page images load through Mihon, and the reader's short-lived media
+> token is refreshed automatically. If a chapter cached by an older build
+> fails, refresh it once.
 
 > **HentaiLek removed:** the 18+ HentaiLek source is no longer built, indexed,
 > or shipped by this repository. The source remains in git history only.
@@ -54,6 +54,19 @@ Direct APKs are in the `repo` branch under `apk/`.
 > same site.
 
 ## Changelog
+
+### Dilar 1.6.2
+
+- Reader pages are read from the reader's React data as soon as the page
+  mounts, instead of scrolling through every page image. Chapters open much
+  faster and use far less data.
+- Page images use the site's browser referer and fetch headers. Media tokens
+  are refreshed automatically, fixing HTTP 403 after the five-minute token
+  lifetime.
+- Page lists are cached for three minutes, so reopening a chapter does not
+  reload the reader.
+- Page URLs are stored without their media token, so Mihon's image cache stays
+  valid across sessions.
 
 ### Dilar 1.6.1
 

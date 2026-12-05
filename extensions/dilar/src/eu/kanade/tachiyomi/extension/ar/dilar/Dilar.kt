@@ -23,7 +23,32 @@ internal const val DILAR_USER_AGENT =
         "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private object DilarCookies {
+    private const val TTL_MS = 180_000L
+
     @Volatile var imageCookie: String? = null
+
+    private val byChapter = java.util.concurrent.ConcurrentHashMap<String, ChapterPages>()
+
+    private data class ChapterPages(val pages: Map<String, String>, val at: Long)
+
+    fun store(chapter: String, pages: Map<String, String>) {
+        if (pages.isEmpty()) return
+        byChapter[chapter] = ChapterPages(pages, System.currentTimeMillis())
+        if (byChapter.size > 4) {
+            byChapter.entries.minByOrNull { it.value.at }?.takeIf { it.key != chapter }?.let {
+                byChapter.remove(it.key)
+            }
+        }
+    }
+
+    fun pages(chapter: String?): Map<String, String>? {
+        if (chapter == null) return null
+        val entry = byChapter[chapter] ?: return null
+        if (System.currentTimeMillis() - entry.at >= TTL_MS) return null
+        return entry.pages
+    }
+
+    fun lookup(chapter: String?, url: String): String? = pages(chapter)?.get(url)
 }
 
 class Dilar : HttpSource() {
@@ -170,10 +195,34 @@ class Dilar : HttpSource() {
 
         DilarCookies.imageCookie = result.imageCookie
 
-        return result.images.distinct().mapIndexed { index, imageUrl ->
-            Page(index, imageUrl = imageUrl)
+        val images = result.images.distinct()
+        DilarCookies.store(readerUrl, images.associateBy { stripMediaToken(it) })
+
+        return images.mapIndexed { index, imageUrl ->
+            Page(index, url = readerUrl, imageUrl = stripMediaToken(imageUrl))
         }
     }
+
+    private val pageRefreshLock = Any()
+
+    private fun freshPages(chapterUrl: String?): Map<String, String>? {
+        if (chapterUrl.isNullOrBlank()) return null
+        DilarCookies.pages(chapterUrl)?.let { return it }
+        synchronized(pageRefreshLock) {
+            DilarCookies.pages(chapterUrl)?.let { return it }
+            val result = runCatching {
+                ReaderWebView.loadPages(chapterUrl, DILAR_USER_AGENT)
+            }.getOrNull() ?: return null
+            val pages = result.images.associateBy { stripMediaToken(it) }
+            DilarCookies.imageCookie = result.imageCookie
+            DilarCookies.store(chapterUrl, pages)
+            return pages
+        }
+    }
+
+    private fun stripMediaToken(url: String): String = runCatching {
+        url.toHttpUrl().newBuilder().removeAllQueryParameters("t").build().toString()
+    }.getOrDefault(url)
 
     // ============================== Filters ==============================
 
@@ -325,10 +374,18 @@ class Dilar : HttpSource() {
     }
 
     override fun imageRequest(page: Page): Request {
-        val url = page.imageUrl ?: page.url ?: throw Exception("Missing image URL")
+        val imageUrl = page.imageUrl ?: page.url ?: throw Exception("Missing image URL")
+        val chapterUrl = page.url
+        val url = DilarCookies.lookup(chapterUrl, imageUrl)
+            ?: freshPages(chapterUrl)?.get(imageUrl)
+            ?: imageUrl
+        val referer = chapterUrl?.takeIf { it.startsWith("http") } ?: "$baseUrl/"
         val builder = headers.newBuilder()
-            .set("Referer", "$baseUrl/")
-            .set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .set("Referer", referer)
+            .set("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
+            .set("Sec-Fetch-Dest", "empty")
+            .set("Sec-Fetch-Mode", "cors")
+            .set("Sec-Fetch-Site", "same-origin")
         DilarCookies.imageCookie?.takeIf { it.isNotBlank() }?.let {
             builder.set("Cookie", it)
         }
