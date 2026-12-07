@@ -55,8 +55,12 @@ Direct APKs are in the `repo` branch under `apk/`.
 
 ## Changelog
 
-### Dilar 1.7.0
+### Dilar 1.6.7
 
+- Republished the native implementation below with version code 4. The
+  visible version is `1.6.7` because Mihon's legacy index derives the
+  extension API version from the version name; `1.7.0` made it compare
+  against API `1.7` and keep offering the same update. The code is unchanged.
 - Replaced the offscreen WebViews with a native implementation of the
   site's API and response encryption. Browsing, search, chapter lists, and
   reading no longer need a WebView.
