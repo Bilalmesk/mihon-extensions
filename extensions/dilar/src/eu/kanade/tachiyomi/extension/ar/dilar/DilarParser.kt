@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -123,7 +124,7 @@ internal class DilarParser(
 
     fun parsePages(root: JSONObject): PageAssets {
         val storageKey = root.optString("storage_key")
-        if (storageKey.isBlank()) {
+        if (storageKey.isBlank() || storageKey == "null") {
             throw DilarException(UNSUPPORTED_PAGES)
         }
 
@@ -137,7 +138,7 @@ internal class DilarParser(
 
         val parsed = mutableListOf<DilarPage>()
         for (index in 0 until source.length()) {
-            val page = source.optJSONObject(index) ?: continue
+            val page = source.optJSONObject(index) ?: throw DilarException(UNSUPPORTED_PAGES)
             if (page.hasNonNull("s2") || page.hasNonNull("fw")) {
                 throw DilarException(UNSUPPORTED_PAGES)
             }
@@ -145,10 +146,11 @@ internal class DilarParser(
                 throw DilarException(UNSUPPORTED_PAGES)
             }
             val url = page.optString("url")
-            if (url.isBlank()) continue
+            if (url.isBlank()) throw DilarException(UNSUPPORTED_PAGES)
             val order = if (page.hasNonNull("order")) page.optInt("order", index) else index
             parsed += DilarPage(url, order)
         }
+        if (parsed.isEmpty()) throw DilarException(UNSUPPORTED_PAGES)
         return PageAssets(storageKey, parsed.sortedBy { it.order })
     }
 
@@ -176,13 +178,35 @@ internal class DilarParser(
 
     /**
      * True when the chapterization/release is app-only and either its unlock date is
-     * absent, JSON-null, the literal string "null", blank, or still in the future.
+     * absent, JSON-null, the literal string "null", blank, unparseable, or still in
+     * the future.
      */
     private fun isAppOnlyHidden(item: JSONObject, now: Long): Boolean {
         if (!item.optBoolean("app_only", false)) return false
         val until = item.optString("app_only_until").trim()
         if (until.isEmpty() || until == "null") return true
-        return parseDate(until) > now
+        val unlockAt = parseDateOrNull(until) ?: return true
+        return unlockAt > now
+    }
+
+    /**
+     * Strict, full-string date parse used only for the app-only unlock date, so a
+     * date the extension cannot understand fails closed (hidden) instead of open.
+     */
+    private fun parseDateOrNull(value: String): Long? {
+        for (pattern in DATE_PATTERNS) {
+            try {
+                val format = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val position = ParsePosition(0)
+                val parsed = format.parse(value, position)
+                if (parsed != null && position.index == value.length) return parsed.time
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun JSONObject.items(key: String, baseUrl: String): List<SManga> {

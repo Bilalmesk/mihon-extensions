@@ -108,6 +108,23 @@ class DilarParserTest {
     }
 
     @Test
+    fun `hides app-only releases with malformed or unknown unlock dates`() {
+        val root = JSONObject(
+            """{"chapters":[
+              {"chapter":"70.00","title":"","app_only":false,"releases":[
+                {"id":"1","created_at":"2023-08-05T04:52:56.000Z","app_only":true,"app_only_until":"not-a-date","has_rev_link":false},
+                {"id":"2","created_at":"2023-08-05T04:52:56.000Z","app_only":true,"app_only_until":"2027/01/01","has_rev_link":false},
+                {"id":"3","created_at":"2023-08-05T04:52:56.000Z","app_only":true,"app_only_until":"2020-01-01T00:00:00.000Z","has_rev_link":false},
+                {"id":"4","created_at":"2023-08-05T04:52:56.000Z","app_only":true,"app_only_until":"2030-01-01T00:00:00.000Z","has_rev_link":false}
+              ]}
+            ]}""",
+        )
+        val chapters = parser.parseChapters(root, "471/Title", 1691211176000L)
+        assertEquals(1, chapters.size)
+        assertEquals("471/Title/70#3", chapters.single().url)
+    }
+
+    @Test
     fun `keeps the 1_6_2 number format and chapter title`() {
         val root = JSONObject(
             """{"chapters":[
@@ -137,6 +154,21 @@ class DilarParserTest {
             ),
         )
         assertEquals("1.webp", webp.pages.single().url)
+    }
+
+    @Test
+    fun `rejects null storage keys, blank page urls, and empty page lists`() {
+        val expected = "صيغة صفحات هذا الفصل غير مدعومة."
+        val cases = listOf(
+            """{"storage_key":null,"pages":[{"url":"1.webp"}]}""",
+            """{"storage_key":"null","pages":[{"url":"1.webp"}]}""",
+            """{"storage_key":"x","pages":[{"url":""}]}""",
+            """{"storage_key":"x","pages":[]}""",
+        )
+        for (payload in cases) {
+            val error = assertFailsWith<DilarException> { parser.parsePages(JSONObject(payload)) }
+            assertEquals(expected, error.message)
+        }
     }
 
     @Test

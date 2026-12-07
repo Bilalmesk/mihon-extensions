@@ -54,6 +54,13 @@ class DilarCryptoTest {
     }
 
     @Test
+    fun `wraps an invalid aes-gcm key in a crypto error`() {
+        assertFailsWith<DilarCryptoException> {
+            DilarCrypto.openAesGcm(ByteArray(0), ByteArray(12), ByteArray(16))
+        }
+    }
+
+    @Test
     fun `opens secretbox known answer`() {
         val key = DilarCrypto.b64UrlDecode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
         val nonce = DilarCrypto.b64UrlDecode("ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7")

@@ -14,6 +14,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.security.KeyPair
+import java.util.Locale
 
 /**
  * Raw transport used by [DilarClient]. Implementations return the decoded JSON
@@ -453,7 +454,7 @@ internal class DilarClient(
     }
 
     private fun isAppExclusive(code: String): Boolean {
-        val normalized = code.lowercase()
+        val normalized = code.lowercase(Locale.ROOT)
         return normalized == "app_exclusive" ||
             normalized == "app_only" ||
             normalized == "mobile_exclusive" ||

@@ -130,12 +130,18 @@ internal object DilarCrypto {
         var offset = 0
         var counter = 1
         while (offset < length) {
-            val mac = Mac.getInstance("HmacSHA256")
-            mac.init(SecretKeySpec(prk, "HmacSHA256"))
-            mac.update(previous)
-            mac.update(info)
-            mac.update(counter.toByte())
-            previous = mac.doFinal()
+            previous = try {
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(prk, "HmacSHA256"))
+                mac.update(previous)
+                mac.update(info)
+                mac.update(counter.toByte())
+                mac.doFinal()
+            } catch (exception: GeneralSecurityException) {
+                throw DilarCryptoException("HmacSHA256 failed", exception)
+            } catch (exception: IllegalArgumentException) {
+                throw DilarCryptoException("HmacSHA256 failed", exception)
+            }
             val take = minOf(previous.size, length - offset)
             previous.copyInto(okm, offset, 0, take)
             offset += take
@@ -221,6 +227,8 @@ internal object DilarCrypto {
             throw DilarCryptoException("malformed envelope JSON", exception)
         } catch (exception: GeneralSecurityException) {
             throw DilarCryptoException("envelope decryption failed", exception)
+        } catch (exception: IllegalArgumentException) {
+            throw DilarCryptoException("envelope decryption failed", exception)
         }
     }
 
@@ -293,6 +301,10 @@ internal object DilarCrypto {
             throw exception
         } catch (exception: JSONException) {
             throw DilarCryptoException("malformed assets_enc JSON", exception)
+        } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("assets_enc decryption failed", exception)
+        } catch (exception: IllegalArgumentException) {
+            throw DilarCryptoException("assets_enc decryption failed", exception)
         }
     }
 
@@ -377,6 +389,8 @@ internal object DilarCrypto {
         } catch (exception: AEADBadTagException) {
             throw DilarCryptoException("AES-GCM authentication failed", exception)
         } catch (exception: GeneralSecurityException) {
+            throw DilarCryptoException("AES-GCM decryption failed", exception)
+        } catch (exception: IllegalArgumentException) {
             throw DilarCryptoException("AES-GCM decryption failed", exception)
         }
     }

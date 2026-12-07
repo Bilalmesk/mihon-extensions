@@ -6,6 +6,7 @@ import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -197,6 +198,22 @@ class DilarClientTest {
             client(fake).openChapter("20176", readerUrl)
         }
         assertEquals("الفصل غير متوفر.", error.message)
+    }
+
+    @Test
+    fun `maps an app-only chapter to arabic under a turkish locale`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr"))
+            val fake = FakeDilarApi()
+            fake.fail("GET", "/api/chapters/20176", DilarApiException(403, """{"code":"APP_EXCLUSIVE"}"""))
+            val error = assertFailsWith<DilarException> {
+                client(fake).openChapter("20176", readerUrl)
+            }
+            assertEquals("هذا الفصل متاح في تطبيق Dilar فقط.", error.message)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test
