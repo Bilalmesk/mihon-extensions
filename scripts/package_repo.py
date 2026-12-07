@@ -12,8 +12,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-REPO_BASE_URL = "https://raw.githubusercontent.com/Bilalmesk/mihon-extensions/repo"
-EXTENSION_LIB = "1.6"
 
 MODULES = [
     {
@@ -146,7 +144,6 @@ def main() -> int:
         directory.mkdir(parents=True)
 
     entries = []
-    v2_extensions = []
     fingerprint = ""
 
     temp_dir = DIST / ".tmp"
@@ -207,57 +204,16 @@ def main() -> int:
                 ],
             },
         )
-        v2_extensions.append(
-            {
-                "name": module["name"],
-                "packageName": module["pkg"],
-                "resources": {
-                    "apkUrl": f"{REPO_BASE_URL}/apk/{apk_name}",
-                    "iconUrl": f"{REPO_BASE_URL}/icon/{module['pkg']}.png",
-                },
-                "extensionLib": EXTENSION_LIB,
-                "versionCode": module["code"],
-                "versionName": module["version"],
-                "contentWarning": "NSFW" if module.get("nsfw", 0) else "SAFE",
-                "sources": [
-                    {
-                        "id": module["source_id"],
-                        "name": module["name"],
-                        "language": "ar",
-                        "homeUrl": module["base_url"],
-                    },
-                ],
-            },
-        )
         print(f"Signed {apk_name}")
 
     (DIST / "index.min.json").write_text(
         json.dumps(entries, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    (DIST / "index_v2.json").write_text(
-        json.dumps(
-            {
-                "name": "Bilalmesk Arabic Extensions",
-                "badgeLabel": "Bilalmesk",
-                "signingKey": fingerprint,
-                "contact": {
-                    "website": "https://github.com/Bilalmesk/mihon-extensions",
-                    "discord": None,
-                },
-                "iconUrl": None,
-                "extensionList": {"extensions": v2_extensions},
-                "extensionListUrl": None,
-            },
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ),
-        encoding="utf-8",
-    )
     (DIST / "repo.json").write_text(
         json.dumps(
             {
-                "index_v2": f"{REPO_BASE_URL}/index_v2.json",
+                "index_v2": None,
                 "meta": {
                     "name": "Bilalmesk Arabic Extensions",
                     "shortName": "Bilalmesk",
