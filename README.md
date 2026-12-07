@@ -34,11 +34,11 @@ Direct APKs are in the `repo` branch under `apk/`.
 > uninstall the official extension first. Library entries and reading
 > progress are kept and relink to the new source.
 
-> **Dilar:** the site only accepts Chromium for its API and reader. The
-> extension renders both in an offscreen WebView, so no manual check is
-> needed. Page images load through Mihon, and the reader's short-lived media
-> token is refreshed automatically. If a chapter cached by an older build
-> fails, refresh it once.
+> **Dilar:** the site's API and reader are now handled natively. Chapter
+> pages are decrypted in the extension, images and downloads go through
+> Mihon normally, and the short-lived media token is refreshed
+> automatically. Chapters marked app-only are hidden until the site makes
+> them available on the web.
 
 > **HentaiLek removed:** the 18+ HentaiLek source is no longer built, indexed,
 > or shipped by this repository. The source remains in git history only.
@@ -54,6 +54,18 @@ Direct APKs are in the `repo` branch under `apk/`.
 > same site.
 
 ## Changelog
+
+### Dilar 1.7.0
+
+- Replaced the offscreen WebViews with a native implementation of the
+  site's API and response encryption. Browsing, search, chapter lists, and
+  reading no longer need a WebView.
+- Chapter page lists are decrypted natively. Images and downloads use
+  Mihon's normal request path.
+- Media tokens are refreshed on demand, including after the page list has
+  been restored from Mihon's cache.
+- App-only chapters are hidden until the site releases them on the web.
+- Removed the WebView API and reader helpers.
 
 ### Dilar 1.6.2
 

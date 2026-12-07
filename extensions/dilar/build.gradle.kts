@@ -13,8 +13,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.extension.ar.dilar"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.6.2"
+        versionCode = 3
+        versionName = "1.7.0"
     }
 
     buildTypes {
