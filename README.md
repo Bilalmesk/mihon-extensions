@@ -2,6 +2,8 @@
 
 Eight Arabic manga sources packaged as Mihon/Tachiyomi extensions.
 
+**Website:** [bilalmesk.github.io/mihon-extensions](https://bilalmesk.github.io/mihon-extensions/) — landing page with install instructions and the source list.
+
 | Source | Website | Package |
 | --- | --- | --- |
 | UniManga | https://unimanga.net | `eu.kanade.tachiyomi.extension.ar.unimanga` |
